@@ -1,0 +1,34 @@
+services:
+  zenvy-api:
+    build:
+      context: ../..
+      dockerfile: Dockerfile.api
+    container_name: zenvy-api
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    depends_on:
+      - zenvy-mongodb
+      - zenvy-redis
+    ports:
+      - "4100:4100"
+
+  zenvy-mongodb:
+    image: mongo:7
+    container_name: zenvy-mongodb
+    restart: unless-stopped
+    command: ["mongod", "--bind_ip_all"]
+    volumes:
+      - zenvy_mongo_data:/data/db
+
+  zenvy-redis:
+    image: redis:7
+    container_name: zenvy-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - zenvy_redis_data:/data
+
+volumes:
+  zenvy_mongo_data:
+  zenvy_redis_data:

@@ -1,0 +1,13 @@
+.git
+node_modules
+apps/*/node_modules
+apps/api/dist
+apps/api/coverage
+apps/mobile/.expo
+apps/mobile/android
+apps/mobile/ios
+.expo
+*.log
+.env
+apps/api/.env
+apps/mobile/.env

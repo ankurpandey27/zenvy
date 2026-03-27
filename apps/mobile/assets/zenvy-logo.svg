@@ -1,0 +1,29 @@
+<svg width="1200" height="420" viewBox="0 0 1200 420" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="zenvyCore" x1="64" y1="334" x2="358" y2="52" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#10CFAE"/>
+      <stop offset="0.44" stop-color="#FF8A74"/>
+      <stop offset="1" stop-color="#59A5FF"/>
+    </linearGradient>
+    <radialGradient id="zenvyDepth" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(210 168) rotate(90) scale(160)">
+      <stop stop-color="rgba(255,255,255,0.56)"/>
+      <stop offset="1" stop-color="rgba(14,28,46,0.4)"/>
+    </radialGradient>
+    <filter id="shadow" x="0" y="0" width="460" height="420" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="16" stdDeviation="14" flood-color="#0B1220" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+
+  <g filter="url(#shadow)">
+    <circle cx="210" cy="210" r="150" fill="url(#zenvyCore)"/>
+    <circle cx="210" cy="210" r="128" fill="url(#zenvyDepth)"/>
+  </g>
+
+  <path d="M128 122H296L146 290H304" stroke="white" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M124 290V156L212 244V126" stroke="white" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M236 126L274 174L312 126M274 174V290" stroke="white" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M308 78c8-9 22-8 28 2 6 10 2 22-8 28l-20 12-20-12c-10-6-14-18-8-28 6-10 20-11 28-2z" fill="white" fill-opacity="0.95"/>
+
+  <text x="420" y="228" fill="#0B1220" font-size="168" font-family="'Plus Jakarta Sans', 'Manrope', sans-serif" font-weight="800" letter-spacing="-6">Zenvy</text>
+  <text x="426" y="286" fill="#546884" font-size="40" font-family="'Manrope', sans-serif" font-weight="700" letter-spacing="1">VERIFIED DATING</text>
+</svg>

@@ -1,0 +1,31 @@
+{
+  "name": "zenvy",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Zenvy full-stack dating platform monorepo (Expo + NestJS + MongoDB + Redis).",
+  "scripts": {
+    "dev": "concurrently \"npm run dev:api\" \"npm run dev:mobile\"",
+    "dev:api": "npm run start:dev -w @zenvy/api",
+    "dev:mobile": "npm run start -w @zenvy/mobile",
+    "build": "npm run build -w @zenvy/api",
+    "deploy:prod": "docker compose -f deploy/production/docker-compose.prod.yml --env-file deploy/production/.env.production up -d --build",
+    "tunnel:api": "cloudflared tunnel --url http://127.0.0.1:4100 --no-autoupdate",
+    "lint": "npm run lint -w @zenvy/api && npm run lint -w @zenvy/mobile",
+    "typecheck": "npm run typecheck -w @zenvy/api && npm run typecheck -w @zenvy/mobile"
+  },
+  "workspaces": [
+    "apps/*"
+  ],
+  "keywords": [
+    "expo",
+    "nestjs",
+    "mongodb",
+    "redis",
+    "dating-app"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}

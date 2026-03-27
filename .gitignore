@@ -1,0 +1,15 @@
+﻿node_modules/
+apps/*/node_modules/
+.env
+.env.local
+apps/api/.env
+apps/mobile/.env
+deploy/production/.env.production
+apps/api/dist/
+apps/api/coverage/
+.expo/
+apps/mobile/.expo/
+npm-debug.log*
+*.log
+cloudflared.exe
+tmp/
