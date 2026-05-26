@@ -1,5 +1,51 @@
 import { MatchItem } from '../types';
 
+// ─── Haptics (graceful no-op if expo-haptics not installed) ──────────────────
+let _haptics: {
+  impactAsync: (style?: string) => Promise<void>;
+  notificationAsync: (type?: string) => Promise<void>;
+  selectionAsync: () => Promise<void>;
+} | null = null;
+
+try {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  _haptics = require('expo-haptics');
+} catch {
+  _haptics = null;
+}
+
+export const haptic = {
+  light: () => {
+    if (!_haptics) return;
+    void _haptics.impactAsync('light');
+  },
+  medium: () => {
+    if (!_haptics) return;
+    void _haptics.impactAsync('medium');
+  },
+  heavy: () => {
+    if (!_haptics) return;
+    void _haptics.impactAsync('heavy');
+  },
+  success: () => {
+    if (!_haptics) return;
+    void _haptics.notificationAsync('success');
+  },
+  warning: () => {
+    if (!_haptics) return;
+    void _haptics.notificationAsync('warning');
+  },
+  error: () => {
+    if (!_haptics) return;
+    void _haptics.notificationAsync('error');
+  },
+  selection: () => {
+    if (!_haptics) return;
+    void _haptics.selectionAsync();
+  },
+};
+
+// ─── Palette ─────────────────────────────────────────────────────────────────
 export interface Palette {
   bg: string;
   surface: string;
@@ -51,6 +97,7 @@ export const getPalette = (isDark: boolean): Palette =>
         danger: '#C75E56',
       };
 
+// ─── Error decoding ───────────────────────────────────────────────────────────
 export const decodeError = (error: unknown, fallback: string) => {
   const e = error as {
     response?: { data?: { message?: string | string[] } };
@@ -63,7 +110,23 @@ export const decodeError = (error: unknown, fallback: string) => {
   return fallback;
 };
 
-export const formatCountdown = (iso: string) => {
+// ─── Countdown formatting ─────────────────────────────────────────────────────
+/** Returns a human-friendly string like "21 hours", "45 min", "expired" */
+export const formatCountdown = (iso: string): string => {
+  const target = new Date(iso).getTime();
+  if (Number.isNaN(target)) return 'unknown';
+  const delta = target - Date.now();
+  if (delta <= 0) return 'expired';
+  const totalSeconds = Math.floor(delta / 1000);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  if (hours >= 1) return `${hours}h ${minutes}m left`;
+  if (minutes >= 1) return `${minutes} min left`;
+  return 'less than a minute';
+};
+
+/** Returns raw HH:MM:SS for countdown timers that need precision */
+export const formatCountdownPrecise = (iso: string): string => {
   const target = new Date(iso).getTime();
   if (Number.isNaN(target)) return 'unknown';
   const delta = target - Date.now();
@@ -75,9 +138,19 @@ export const formatCountdown = (iso: string) => {
   return `${h}:${m}:${s}`;
 };
 
+// ─── Label helpers ────────────────────────────────────────────────────────────
 export const maskedMatchLabel = (match: MatchItem) =>
   match.counterparty?.displayName?.split(' ')[0] || 'Match';
 
+/** Formats raw enum gender strings to display labels */
+export const formatGenderLabel = (value: string): string => {
+  if (value === 'non_binary') return 'Non-binary';
+  if (value === 'woman') return 'Woman';
+  if (value === 'man') return 'Man';
+  return value;
+};
+
+// ─── Slot builder ─────────────────────────────────────────────────────────────
 export const buildSlots = (matches: MatchItem[]) => {
   const active = matches
     .filter((m) => m.status === 'pending' || m.status === 'active')
@@ -96,6 +169,7 @@ export const buildSlots = (matches: MatchItem[]) => {
   return slots;
 };
 
+// ─── Input style ──────────────────────────────────────────────────────────────
 export const inputStyle = (isDark: boolean) => ({
   borderColor: isDark ? '#315244' : '#D4DED3',
   backgroundColor: isDark ? '#112019' : '#FFFFFF',

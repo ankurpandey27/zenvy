@@ -1,13 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import {
-  Alert,
-  Image,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+﻿import React, { useEffect, useMemo, useState } from 'react';
+import { Alert, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
@@ -15,16 +8,25 @@ import * as Location from 'expo-location';
 import { LocationApi, MediaApi, ProfileApi, resolveMediaUrl } from '../api/client';
 import { useAppSession } from '../app-context';
 import { OptionPickerModal, SelectField } from '../components/OptionPickerModal';
-import { ActionButton, AppShell, Card, TopBar } from '../ui/primitives';
-import { decodeError, getPalette, inputStyle } from '../ui/tokens';
+import {
+  ActionButton, AppShell, Card, ConfirmSheet, SectionHeader, TagChipSelector, TopBar,
+} from '../ui/primitives';
+import { decodeError, formatGenderLabel, getPalette, haptic, inputStyle } from '../ui/tokens';
 
 const GENDER_OPTIONS = ['woman', 'man', 'non_binary'] as const;
+const INTENT_OPTIONS = ['serious', 'long-term', 'friendship', 'explore', 'casual'];
+const INTEREST_OPTIONS = ['travel', 'coffee', 'music', 'fitness', 'books', 'movies', 'food', 'photography', 'gaming', 'hiking', 'startups', 'art'];
+const LIFESTYLE_OPTIONS = ['non-smoker', 'social-drinker', 'early-riser', 'night-owl', 'fitness-focused', 'pet-lover', 'vegetarian-friendly'];
+const VALUE_OPTIONS = ['communication', 'kindness', 'respect', 'ambition', 'family', 'honesty', 'consistency'];
+const PERSONALITY_OPTIONS = ['introvert', 'extrovert', 'ambivert', 'planner', 'spontaneous', 'creative', 'calm'];
+const THEME_OPTIONS = ['system', 'light', 'dark'] as const;
 
 export function ProfileScreen() {
   const { isDark, session, themeMode, setThemeMode, logout } = useAppSession();
   const palette = getPalette(isDark);
   const qc = useQueryClient();
 
+  // ── form state ──────────────────────────────────────────────────────────────
   const [displayName, setDisplayName] = useState('');
   const [age, setAge] = useState('24');
   const [city, setCity] = useState('Bengaluru');
@@ -34,35 +36,27 @@ export function ProfileScreen() {
   const [stateCode, setStateCode] = useState('KA');
   const [district, setDistrict] = useState('Bangalore Urban');
   const [pincode, setPincode] = useState('');
-  const [gender, setGender] = useState<'woman' | 'man' | 'non_binary'>(
-    'non_binary',
-  );
-  const [pickerMode, setPickerMode] = useState<
-    'country' | 'state' | 'district' | 'city' | null
-  >(null);
-  const [lookingFor, setLookingFor] = useState<
-    ('woman' | 'man' | 'non_binary')[]
-  >(['woman', 'man']);
+  const [gender, setGender] = useState<'woman' | 'man' | 'non_binary'>('non_binary');
+  const [pickerMode, setPickerMode] = useState<'country' | 'state' | 'district' | 'city' | null>(null);
+  const [lookingFor, setLookingFor] = useState<('woman' | 'man' | 'non_binary')[]>(['woman', 'man']);
   const [preferredAgeMin, setPreferredAgeMin] = useState('21');
   const [preferredAgeMax, setPreferredAgeMax] = useState('32');
-  const [preferredCities, setPreferredCities] = useState('');
   const [maxDistanceKm, setMaxDistanceKm] = useState('80');
   const [ageDealbreaker, setAgeDealbreaker] = useState(false);
   const [distanceDealbreaker, setDistanceDealbreaker] = useState(false);
-  const [showPeopleOutsidePreferences, setShowPeopleOutsidePreferences] =
-    useState(true);
+  const [showPeopleOutsidePreferences, setShowPeopleOutsidePreferences] = useState(true);
   const [travelModeEnabled, setTravelModeEnabled] = useState(false);
   const [travelModeCity, setTravelModeCity] = useState('');
-  const [intents, setIntents] = useState('serious,long-term');
-  const [interests, setInterests] = useState('travel,coffee');
+  const [intents, setIntents] = useState<string[]>(['serious', 'long-term']);
+  const [interests, setInterests] = useState<string[]>(['travel', 'coffee']);
   const [jobTitle, setJobTitle] = useState('');
   const [company, setCompany] = useState('');
   const [education, setEducation] = useState('');
   const [heightCm, setHeightCm] = useState('');
   const [languages, setLanguages] = useState('English,Hindi');
-  const [lifestyleTags, setLifestyleTags] = useState('');
-  const [values, setValues] = useState('');
-  const [personalityTags, setPersonalityTags] = useState('');
+  const [lifestyleTags, setLifestyleTags] = useState<string[]>([]);
+  const [values, setValues] = useState<string[]>([]);
+  const [personalityTags, setPersonalityTags] = useState<string[]>([]);
   const [prompts, setPrompts] = useState('');
   const [openingMovesText, setOpeningMovesText] = useState('');
   const [bio, setBio] = useState('');
@@ -71,1032 +65,432 @@ export function ProfileScreen() {
   const [discoverable, setDiscoverable] = useState(true);
   const [locationLat, setLocationLat] = useState<number | undefined>(undefined);
   const [locationLng, setLocationLng] = useState<number | undefined>(undefined);
+  const [deleteConfirmVisible, setDeleteConfirmVisible] = useState(false);
 
-  const profileQuery = useQuery({
-    queryKey: ['profile-me'],
-    queryFn: ProfileApi.me,
-  });
-  const countriesQuery = useQuery({
-    queryKey: ['location-countries'],
-    queryFn: LocationApi.countries,
-    staleTime: 24 * 60 * 60 * 1000,
-  });
-  const statesQuery = useQuery({
-    queryKey: ['location-states', countryCode],
-    queryFn: () => LocationApi.states(countryCode),
-    enabled: Boolean(countryCode),
-    staleTime: 24 * 60 * 60 * 1000,
-  });
-  const districtsQuery = useQuery({
-    queryKey: ['location-districts', countryCode, stateCode],
-    queryFn: () => LocationApi.districts(countryCode, stateCode),
-    enabled: Boolean(countryCode === 'IN' && stateCode),
-    staleTime: 24 * 60 * 60 * 1000,
-  });
-  const citiesQuery = useQuery({
-    queryKey: ['location-cities', countryCode, stateCode, district],
-    queryFn: () =>
-      LocationApi.cities({
-        countryCode,
-        stateCode,
-        district,
-        limit: 200,
-      }),
-    enabled: Boolean(countryCode && stateCode),
-    staleTime: 24 * 60 * 60 * 1000,
-  });
+  // ── queries ─────────────────────────────────────────────────────────────────
+  const profileQuery = useQuery({ queryKey: ['profile-me'], queryFn: ProfileApi.me });
+  const countriesQuery = useQuery({ queryKey: ['location-countries'], queryFn: LocationApi.countries, staleTime: 86400000 });
+  const statesQuery = useQuery({ queryKey: ['location-states', countryCode], queryFn: () => LocationApi.states(countryCode), enabled: Boolean(countryCode), staleTime: 86400000 });
+  const districtsQuery = useQuery({ queryKey: ['location-districts', countryCode, stateCode], queryFn: () => LocationApi.districts(countryCode, stateCode), enabled: Boolean(countryCode === 'IN' && stateCode), staleTime: 86400000 });
+  const citiesQuery = useQuery({ queryKey: ['location-cities', countryCode, stateCode, district], queryFn: () => LocationApi.cities({ countryCode, stateCode, district, limit: 200 }), enabled: Boolean(countryCode && stateCode), staleTime: 86400000 });
 
-  const profilePhotos = useMemo(
-    () => (profileQuery.data?.photos || []).slice(0, 6),
-    [profileQuery.data?.photos],
-  );
-  const countryOptions = useMemo(
-    () =>
-      (countriesQuery.data || []).map((item) => ({
-        value: item.code,
-        label: item.name,
-      })),
-    [countriesQuery.data],
-  );
-  const stateOptions = useMemo(
-    () =>
-      (statesQuery.data || []).map((item) => ({
-        value: item.code,
-        label: item.name,
-      })),
-    [statesQuery.data],
-  );
-  const districtOptions = useMemo(
-    () =>
-      (districtsQuery.data || []).map((item) => ({
-        value: item.code,
-        label: item.name,
-      })),
-    [districtsQuery.data],
-  );
-  const cityOptions = useMemo(
-    () =>
-      (citiesQuery.data || []).map((item) => ({
-        value: item.code,
-        label: item.name,
-      })),
-    [citiesQuery.data],
-  );
+  const profilePhotos = useMemo(() => (profileQuery.data?.photos || []).slice(0, 6), [profileQuery.data?.photos]);
+  const countryOptions = useMemo(() => (countriesQuery.data || []).map((c) => ({ value: c.code, label: c.name })), [countriesQuery.data]);
+  const stateOptions = useMemo(() => (statesQuery.data || []).map((s) => ({ value: s.code, label: s.name })), [statesQuery.data]);
+  const districtOptions = useMemo(() => (districtsQuery.data || []).map((d) => ({ value: d.code, label: d.name })), [districtsQuery.data]);
+  const cityOptions = useMemo(() => (citiesQuery.data || []).map((c) => ({ value: c.code, label: c.name })), [citiesQuery.data]);
 
+  // ── populate from API ────────────────────────────────────────────────────────
   useEffect(() => {
-    const profile = profileQuery.data;
-    if (!profile) return;
-    setDisplayName(profile.displayName || '');
-    setAge(String(profile.age || 24));
-    setCity(profile.city || 'Bengaluru');
-    setCountry(profile.country || 'India');
-    setCountryCode(profile.countryCode || 'IN');
-    setStateName(profile.state || 'Karnataka');
-    setStateCode(profile.stateCode || 'KA');
-    setDistrict(profile.district || 'Bangalore Urban');
-    setPincode(profile.pincode || '');
-    setGender(
-      (profile.gender as 'woman' | 'man' | 'non_binary') || 'non_binary',
-    );
-    setLookingFor(
-      (profile.lookingFor?.length
-        ? profile.lookingFor
-        : ['woman', 'man']) as ('woman' | 'man' | 'non_binary')[],
-    );
-    setPreferredAgeMin(String(profile.preferredAgeMin || 21));
-    setPreferredAgeMax(String(profile.preferredAgeMax || 32));
-    setPreferredCities((profile.preferredCities || []).join(','));
-    setMaxDistanceKm(String(profile.maxDistanceKm || 80));
-    setAgeDealbreaker(profile.ageDealbreaker ?? false);
-    setDistanceDealbreaker(profile.distanceDealbreaker ?? false);
-    setShowPeopleOutsidePreferences(
-      profile.showPeopleOutsidePreferences ?? true,
-    );
-    setTravelModeEnabled(profile.travelModeEnabled ?? false);
-    setTravelModeCity(profile.travelModeCity || '');
-    setIntents((profile.intents || []).join(','));
-    setInterests((profile.interests || []).join(','));
-    setJobTitle(profile.jobTitle || '');
-    setCompany(profile.company || '');
-    setEducation(profile.education || '');
-    setHeightCm(profile.heightCm ? String(profile.heightCm) : '');
-    setLanguages((profile.languages || []).join(','));
-    setLifestyleTags((profile.lifestyleTags || []).join(','));
-    setValues((profile.values || []).join(','));
-    setPersonalityTags((profile.personalityTags || []).join(','));
-    setPrompts((profile.prompts || []).join('\n'));
-    setOpeningMovesText(
-      (profile.openingMoves?.length
-        ? profile.openingMoves
-        : profile.openingMove
-          ? [profile.openingMove]
-          : []
-      ).join('\n'),
-    );
-    setBio(profile.bio || '');
-    setCrossPathEnabled(profile.crossPathEnabled ?? true);
-    setCrossPathRadiusKm(String(profile.crossPathRadiusKm || 2));
-    setDiscoverable(profile.discoverable ?? true);
-    setLocationLat(profile.locationLat);
-    setLocationLng(profile.locationLng);
+    const p = profileQuery.data;
+    if (!p) return;
+    setDisplayName(p.displayName || '');
+    setAge(String(p.age || 24));
+    setCity(p.city || 'Bengaluru');
+    setCountry(p.country || 'India');
+    setCountryCode(p.countryCode || 'IN');
+    setStateName(p.state || 'Karnataka');
+    setStateCode(p.stateCode || 'KA');
+    setDistrict(p.district || 'Bangalore Urban');
+    setPincode(p.pincode || '');
+    setGender((p.gender as any) || 'non_binary');
+    setLookingFor((p.lookingFor?.length ? p.lookingFor : ['woman', 'man']) as any);
+    setPreferredAgeMin(String(p.preferredAgeMin || 21));
+    setPreferredAgeMax(String(p.preferredAgeMax || 32));
+    setMaxDistanceKm(String(p.maxDistanceKm || 80));
+    setAgeDealbreaker(p.ageDealbreaker ?? false);
+    setDistanceDealbreaker(p.distanceDealbreaker ?? false);
+    setShowPeopleOutsidePreferences(p.showPeopleOutsidePreferences ?? true);
+    setTravelModeEnabled(p.travelModeEnabled ?? false);
+    setTravelModeCity(p.travelModeCity || '');
+    setIntents(p.intents?.length ? p.intents : ['serious']);
+    setInterests(p.interests?.length ? p.interests : ['travel', 'coffee']);
+    setJobTitle(p.jobTitle || '');
+    setCompany(p.company || '');
+    setEducation(p.education || '');
+    setHeightCm(p.heightCm ? String(p.heightCm) : '');
+    setLanguages((p.languages || []).join(','));
+    setLifestyleTags((p.lifestyleTags || []).filter((t) => !t.startsWith('pace:')));
+    setValues(p.values || []);
+    setPersonalityTags((p.personalityTags || []).filter((t) => !t.startsWith('style:')));
+    setPrompts((p.prompts || []).join('\n'));
+    setOpeningMovesText((p.openingMoves?.length ? p.openingMoves : p.openingMove ? [p.openingMove] : []).join('\n'));
+    setBio(p.bio || '');
+    setCrossPathEnabled(p.crossPathEnabled ?? true);
+    setCrossPathRadiusKm(String(p.crossPathRadiusKm || 2));
+    setDiscoverable(p.discoverable ?? true);
+    setLocationLat(p.locationLat);
+    setLocationLng(p.locationLng);
   }, [profileQuery.data]);
 
-  const handleCountrySelect = (value: string) => {
-    const selected = (countriesQuery.data || []).find((item) => item.code === value);
-    setCountryCode(value);
-    setCountry(selected?.name || 'India');
-    setStateCode('');
-    setStateName('');
-    setDistrict('');
-    setCity('');
-    setPincode('');
+  // ── location handlers ────────────────────────────────────────────────────────
+  const handleCountrySelect = (v: string) => {
+    const found = (countriesQuery.data || []).find((c) => c.code === v);
+    setCountryCode(v); setCountry(found?.name || 'India');
+    setStateCode(''); setStateName(''); setDistrict(''); setCity(''); setPincode('');
+  };
+  const handleStateSelect = (v: string) => {
+    const found = (statesQuery.data || []).find((s) => s.code === v);
+    setStateCode(v); setStateName(found?.name || '');
+    setDistrict(''); setCity(''); setPincode('');
+  };
+  const handleDistrictSelect = (v: string) => {
+    const found = (districtsQuery.data || []).find((d) => d.code === v);
+    setDistrict(found?.name || ''); setCity(''); setPincode('');
+  };
+  const handleCitySelect = (v: string) => {
+    const found = (citiesQuery.data || []).find((c) => c.code === v);
+    setCity(found?.name || '');
   };
 
-  const handleStateSelect = (value: string) => {
-    const selected = (statesQuery.data || []).find((item) => item.code === value);
-    setStateCode(value);
-    setStateName(selected?.name || '');
-    setDistrict('');
-    setCity('');
-    setPincode('');
-  };
-
-  const handleDistrictSelect = (value: string) => {
-    const selected = (districtsQuery.data || []).find((item) => item.code === value);
-    setDistrict(selected?.name || '');
-    setCity('');
-    setPincode('');
-  };
-
-  const handleCitySelect = (value: string) => {
-    const selected = (citiesQuery.data || []).find((item) => item.code === value);
-    setCity(selected?.name || '');
-  };
-
-  const pincodeLookupMutation = useMutation({
+  // ── mutations ────────────────────────────────────────────────────────────────
+  const pincodeMutation = useMutation({
     mutationFn: async () => {
-      const normalized = pincode.replace(/\D/g, '').slice(0, 6);
-      if (normalized.length !== 6) {
-        throw new Error('Enter a valid 6-digit pincode.');
-      }
-      return LocationApi.lookupPincode(normalized);
+      const n = pincode.replace(/\D/g, '').slice(0, 6);
+      if (n.length !== 6) throw new Error('Enter a valid 6-digit pincode.');
+      return LocationApi.lookupPincode(n);
     },
-    onSuccess: (result) => {
-      if (!result.isValid) {
-        Alert.alert('Pincode', 'No location found for that pincode.');
-        return;
-      }
-      setPincode(result.pincode);
-      setCountry(result.country);
-      setCountryCode(result.countryCode);
-      setStateName(result.state);
-      setStateCode(result.stateCode);
-      setDistrict(result.district);
-      setCity(result.city);
-      if (typeof result.locationLat === 'number') setLocationLat(result.locationLat);
-      if (typeof result.locationLng === 'number') setLocationLng(result.locationLng);
+    onSuccess: (r) => {
+      if (!r.isValid) { Alert.alert('Pincode', 'No location found.'); return; }
+      setPincode(r.pincode); setCountry(r.country); setCountryCode(r.countryCode);
+      setStateName(r.state); setStateCode(r.stateCode); setDistrict(r.district); setCity(r.city);
+      if (typeof r.locationLat === 'number') setLocationLat(r.locationLat);
+      if (typeof r.locationLng === 'number') setLocationLng(r.locationLng);
     },
-    onError: (error) =>
-      Alert.alert('Pincode', decodeError(error, 'Unable to validate pincode')),
+    onError: (e) => Alert.alert('Pincode', decodeError(e, 'Unable to validate pincode')),
+  });
+
+  const syncLocationMutation = useMutation({
+    mutationFn: async () => {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (perm.status !== 'granted') throw new Error('Location permission required.');
+      const cur = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const rev = await Location.reverseGeocodeAsync({ latitude: cur.coords.latitude, longitude: cur.coords.longitude });
+      const detectedCity = rev[0]?.city || rev[0]?.subregion || rev[0]?.region;
+      const resolved = await LocationApi.resolve({
+        countryCode: rev[0]?.isoCountryCode || countryCode, country: rev[0]?.country || country,
+        state: rev[0]?.region || rev[0]?.subregion || stateName,
+        district: rev[0]?.district || rev[0]?.subregion || district,
+        city: detectedCity || city, pincode: rev[0]?.postalCode || pincode,
+      });
+      setLocationLat(cur.coords.latitude); setLocationLng(cur.coords.longitude);
+      setCountry(resolved.country); setCountryCode(resolved.countryCode);
+      setStateName(resolved.state); setStateCode(resolved.stateCode);
+      setDistrict(resolved.supportsDistricts ? resolved.district : '');
+      setCity(resolved.city || detectedCity || city);
+      setPincode(resolved.pincode || rev[0]?.postalCode || '');
+      await ProfileApi.update({
+        country: resolved.country, countryCode: resolved.countryCode,
+        state: resolved.state, stateCode: resolved.stateCode,
+        district: resolved.supportsDistricts ? resolved.district : '',
+        pincode: resolved.pincode || rev[0]?.postalCode || '',
+        locationLat: cur.coords.latitude, locationLng: cur.coords.longitude,
+        city: resolved.city || detectedCity || city,
+      });
+    },
+    onSuccess: async () => {
+      haptic.success();
+      await qc.invalidateQueries({ queryKey: ['profile-me'] });
+      await qc.invalidateQueries({ queryKey: ['discover-cards'] });
+      Alert.alert('Location', 'Location synced.');
+    },
+    onError: (e) => Alert.alert('Location', decodeError(e, 'Unable to sync location')),
   });
 
   const saveMutation = useMutation({
     mutationFn: () => {
-      if (!displayName.trim()) {
-        throw new Error('Display name is required.');
-      }
-      if (!countryCode || !stateCode || (countryCode === 'IN' && !district.trim())) {
-        throw new Error('Select your country, state, and district before saving.');
-      }
-      if (!city.trim()) {
-        throw new Error('City or locality is required.');
-      }
-
-      const openingMoves = openingMovesText
-        .split('\n')
-        .map((v) => v.trim())
-        .filter(Boolean)
-        .slice(0, 3);
-
+      if (!displayName.trim()) throw new Error('Display name is required.');
+      if (!countryCode || !stateCode || (countryCode === 'IN' && !district.trim())) throw new Error('Select country, state, and district.');
+      if (!city.trim()) throw new Error('City is required.');
+      const openingMoves = openingMovesText.split('\n').map((v) => v.trim()).filter(Boolean).slice(0, 3);
       return ProfileApi.update({
-        displayName: displayName.trim() || 'Zenvy User',
-        age: Number(age) || 24,
-        city: city.trim() || 'Bengaluru',
-        country: country.trim() || 'India',
-        countryCode: countryCode || 'IN',
-        state: stateName.trim() || 'Karnataka',
-        stateCode: stateCode || 'KA',
-        district: countryCode === 'IN' ? district.trim() || 'Bangalore Urban' : '',
-        pincode: pincode.trim(),
-        gender,
-        lookingFor,
-        preferredAgeMin: Number(preferredAgeMin) || 21,
-        preferredAgeMax: Number(preferredAgeMax) || 32,
-        preferredCities: preferredCities
-          .split(',')
-          .map((v) => v.trim())
-          .filter(Boolean),
-        maxDistanceKm: Number(maxDistanceKm) || 80,
-        ageDealbreaker,
-        distanceDealbreaker,
-        showPeopleOutsidePreferences,
-        travelModeEnabled,
-        travelModeCity: travelModeCity.trim(),
-        intents: intents
-          .split(',')
-          .map((v) => v.trim())
-          .filter(Boolean),
-        interests: interests
-          .split(',')
-          .map((v) => v.trim())
-          .filter(Boolean),
-        jobTitle: jobTitle.trim(),
-        company: company.trim(),
-        education: education.trim(),
+        displayName: displayName.trim(), age: Number(age) || 24,
+        city: city.trim(), country: country.trim(), countryCode, state: stateName.trim(), stateCode,
+        district: countryCode === 'IN' ? district.trim() : '', pincode: pincode.trim(),
+        gender, lookingFor,
+        preferredAgeMin: Number(preferredAgeMin) || 21, preferredAgeMax: Number(preferredAgeMax) || 32,
+        maxDistanceKm: Number(maxDistanceKm) || 80, ageDealbreaker, distanceDealbreaker,
+        showPeopleOutsidePreferences, travelModeEnabled, travelModeCity: travelModeCity.trim(),
+        intents, interests, jobTitle: jobTitle.trim(), company: company.trim(), education: education.trim(),
         heightCm: Number(heightCm) || undefined,
-        languages: languages
-          .split(',')
-          .map((v) => v.trim())
-          .filter(Boolean),
-        lifestyleTags: lifestyleTags
-          .split(',')
-          .map((v) => v.trim())
-          .filter(Boolean),
-        values: values
-          .split(',')
-          .map((v) => v.trim())
-          .filter(Boolean),
-        personalityTags: personalityTags
-          .split(',')
-          .map((v) => v.trim())
-          .filter(Boolean),
-        prompts: prompts
-          .split('\n')
-          .map((v) => v.trim())
-          .filter(Boolean),
-        openingMove: openingMoves[0] || '',
-        openingMoves,
-        bio: bio.trim(),
-        crossPathEnabled,
-        crossPathRadiusKm: Number(crossPathRadiusKm) || 2,
-        locationLat,
-        locationLng,
-        discoverable,
+        languages: languages.split(',').map((v) => v.trim()).filter(Boolean),
+        lifestyleTags, values, personalityTags,
+        prompts: prompts.split('\n').map((v) => v.trim()).filter(Boolean),
+        openingMove: openingMoves[0] || '', openingMoves,
+        bio: bio.trim(), crossPathEnabled, crossPathRadiusKm: Number(crossPathRadiusKm) || 2,
+        locationLat, locationLng, discoverable,
       });
     },
     onSuccess: async () => {
+      haptic.success();
       await qc.invalidateQueries({ queryKey: ['profile-me'] });
       await qc.invalidateQueries({ queryKey: ['discover-cards'] });
-      await qc.invalidateQueries({ queryKey: ['cross-paths'] });
-      Alert.alert('Profile', 'Profile updated');
+      Alert.alert('Saved', 'Profile updated.');
     },
-    onError: (error) => Alert.alert('Profile', decodeError(error, 'Failed to update profile')),
+    onError: (e) => Alert.alert('Profile', decodeError(e, 'Failed to update profile')),
   });
 
   const deleteMutation = useMutation({
     mutationFn: () => ProfileApi.remove(),
     onSuccess: async () => {
+      setDeleteConfirmVisible(false);
       await qc.invalidateQueries({ queryKey: ['profile-me'] });
-      Alert.alert('Profile', 'Profile data deleted. You can create it again from this screen.');
+      Alert.alert('Deleted', 'Profile data deleted.');
     },
-    onError: (error) => Alert.alert('Profile', decodeError(error, 'Failed to delete profile')),
+    onError: (e) => Alert.alert('Profile', decodeError(e, 'Failed to delete profile')),
   });
 
   const uploadPhotoMutation = useMutation({
     mutationFn: async () => {
-      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) {
-        throw new Error('Media library permission is required to upload photos.');
-      }
-      const picked = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        quality: 0.88,
-        allowsMultipleSelection: true,
-        selectionLimit: 6,
-      });
-      if (picked.canceled || picked.assets.length === 0) return 0;
-
-      const uploads = picked.assets.slice(0, 6).map((asset) =>
-        MediaApi.upload({
-          kind: 'profile_photo',
-          file: {
-            uri: asset.uri,
-            name: asset.fileName || `profile-${Date.now()}.jpg`,
-            type: asset.mimeType || 'image/jpeg',
-          },
-        }),
-      );
-      const results = await Promise.all(uploads);
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) throw new Error('Media library permission required.');
+      const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.88, allowsMultipleSelection: true, selectionLimit: 6 });
+      if (picked.canceled || !picked.assets.length) return 0;
+      const results = await Promise.all(picked.assets.slice(0, 6).map((a) => MediaApi.upload({ kind: 'profile_photo', file: { uri: a.uri, name: a.fileName || `profile-${Date.now()}.jpg`, type: a.mimeType || 'image/jpeg' } })));
       return results.length;
     },
     onSuccess: async (count) => {
       if (!count) return;
+      haptic.success();
       await qc.invalidateQueries({ queryKey: ['profile-me'] });
-      Alert.alert('Photos uploaded', `${count} photo(s) uploaded to your profile.`);
+      Alert.alert('Uploaded', `${count} photo(s) added.`);
     },
-    onError: (error) =>
-      Alert.alert('Upload failed', decodeError(error, 'Unable to upload photos')),
+    onError: (e) => Alert.alert('Upload', decodeError(e, 'Unable to upload photos')),
   });
 
   const removePhotoMutation = useMutation({
-    mutationFn: async (photoUrl: string) => {
-      const nextPhotos = (profileQuery.data?.photos || []).filter(
-        (item) => item !== photoUrl,
-      );
-      return ProfileApi.update({ photos: nextPhotos });
-    },
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['profile-me'] });
-    },
-    onError: (error) =>
-      Alert.alert('Photo', decodeError(error, 'Unable to remove photo')),
+    mutationFn: (url: string) => ProfileApi.update({ photos: (profileQuery.data?.photos || []).filter((p) => p !== url) }),
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['profile-me'] }); },
+    onError: (e) => Alert.alert('Photo', decodeError(e, 'Unable to remove photo')),
   });
 
-  const syncLocationMutation = useMutation({
-    mutationFn: async () => {
-      const permission = await Location.requestForegroundPermissionsAsync();
-      if (permission.status !== 'granted') {
-        throw new Error('Location permission is required.');
-      }
-      const current = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      });
-      const reverse = await Location.reverseGeocodeAsync({
-        latitude: current.coords.latitude,
-        longitude: current.coords.longitude,
-      });
-      const detectedCity =
-        reverse[0]?.city || reverse[0]?.subregion || reverse[0]?.region;
-      const resolved = await LocationApi.resolve({
-        countryCode: reverse[0]?.isoCountryCode || countryCode,
-        country: reverse[0]?.country || country,
-        state: reverse[0]?.region || reverse[0]?.subregion || stateName,
-        district: reverse[0]?.district || reverse[0]?.subregion || district,
-        city: detectedCity || city,
-        pincode: reverse[0]?.postalCode || pincode,
-      });
-      setLocationLat(current.coords.latitude);
-      setLocationLng(current.coords.longitude);
-      setCountry(resolved.country);
-      setCountryCode(resolved.countryCode);
-      setStateName(resolved.state);
-      setStateCode(resolved.stateCode);
-      setDistrict(resolved.supportsDistricts ? resolved.district : '');
-      setCity(resolved.city || detectedCity || city);
-      setPincode(resolved.pincode || reverse[0]?.postalCode || '');
-      await ProfileApi.update({
-        country: resolved.country,
-        countryCode: resolved.countryCode,
-        state: resolved.state,
-        stateCode: resolved.stateCode,
-        district: resolved.supportsDistricts ? resolved.district : '',
-        pincode: resolved.pincode || reverse[0]?.postalCode || '',
-        locationLat: current.coords.latitude,
-        locationLng: current.coords.longitude,
-        city: resolved.city || detectedCity || city,
-      });
-    },
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['profile-me'] });
-      await qc.invalidateQueries({ queryKey: ['discover-cards'] });
-      await qc.invalidateQueries({ queryKey: ['cross-paths'] });
-      Alert.alert('Location', 'Location synced for nearby discovery.');
-    },
-    onError: (error) =>
-      Alert.alert('Location', decodeError(error, 'Unable to sync location')),
-  });
-
-  const toggleLookingFor = (value: 'woman' | 'man' | 'non_binary') => {
-    setLookingFor((prev) =>
-      prev.includes(value) ? prev.filter((entry) => entry !== value) : [...prev, value],
-    );
-  };
+  const toggleLookingFor = (v: 'woman' | 'man' | 'non_binary') =>
+    setLookingFor((prev) => prev.includes(v) ? prev.filter((x) => x !== v) : [...prev, v]);
 
   return (
     <AppShell isDark={isDark}>
-      <TopBar
-        isDark={isDark}
-        title="Profile"
-        badge={session.user.verified ? 'Verified profile' : 'Verification pending'}
-        tone={session.user.verified ? 'good' : 'warn'}
-      />
+      <TopBar isDark={isDark} title="Profile" badge={session.user.verified ? 'Verified' : 'Pending'} tone={session.user.verified ? 'good' : 'warn'} />
 
-      <Card isDark={isDark}>
-        <Text style={[styles.title, { color: palette.text }]}>{session.user.email}</Text>
+      {/* Save button (top) */}
+      <ActionButton isDark={isDark} label={saveMutation.isPending ? 'Saving...' : 'Save profile'} onPress={() => saveMutation.mutate()} disabled={saveMutation.isPending} icon="checkmark-outline" />
+
+      {/* Account info */}
+      <Card isDark={isDark} soft>
+        <SectionHeader isDark={isDark} title="Account" subtitle={session.user.email} />
+        <View style={styles.row}>
+          {THEME_OPTIONS.map((t) => (
+            <Pressable key={t} onPress={() => { haptic.selection(); setThemeMode(t); }}
+              style={[styles.pill, { borderColor: themeMode === t ? palette.accent2 : palette.line, backgroundColor: themeMode === t ? (isDark ? '#203A2E' : '#EEF5EA') : palette.surface }]}>
+              <Text style={{ color: themeMode === t ? palette.accent2 : palette.text, fontSize: 12, fontWeight: '800' }}>{t}</Text>
+            </Pressable>
+          ))}
+        </View>
         <Text style={[styles.meta, { color: palette.muted }]}>
-          Account type: {session.user.role === 'user' ? 'Member' : 'Admin'}
+          Completion: {profileQuery.data?.profileCompleteness ?? 0}%
         </Text>
-        <Text style={[styles.meta, { color: palette.muted }]}>
-          Onboarding: {profileQuery.data?.onboardingCompleted ? 'Complete' : 'Pending'} | Profile completion:{' '}
-          {profileQuery.data?.profileCompleteness ?? 0}%
-        </Text>
+        <ActionButton isDark={isDark} variant="ghost" label="Sign out" onPress={logout} icon="log-out-outline" />
       </Card>
 
+      {/* Photos */}
       <Card isDark={isDark}>
-        <Text style={[styles.title, { color: palette.text }]}>Photos</Text>
+        <SectionHeader isDark={isDark} title="Photos" subtitle="Add at least 3 clear photos" />
         <View style={styles.photoRow}>
-          {profilePhotos.length === 0 ? (
-            <Text style={[styles.meta, { color: palette.muted }]}>
-              Add at least 3 clear photos for better matches.
-            </Text>
-          ) : null}
           {profilePhotos.map((url) => {
             const resolved = resolveMediaUrl(url);
             return (
-              <View key={resolved || url} style={styles.photoWrap}>
+              <View key={url} style={styles.photoWrap}>
                 <Image source={{ uri: resolved }} style={styles.photo} />
-                <Pressable
-                  onPress={() => removePhotoMutation.mutate(url)}
-                  style={styles.photoRemove}
-                >
-                  <Text style={styles.photoRemoveText}>x</Text>
+                <Pressable onPress={() => removePhotoMutation.mutate(url)} style={styles.photoRemove}>
+                  <Ionicons name="close" size={14} color="#FFFFFF" />
                 </Pressable>
               </View>
             );
           })}
+          {profilePhotos.length < 6 ? (
+            <Pressable onPress={() => uploadPhotoMutation.mutate()} disabled={uploadPhotoMutation.isPending}
+              style={[styles.photoAdd, { borderColor: palette.line, backgroundColor: palette.surface }]}>
+              <Ionicons name={uploadPhotoMutation.isPending ? 'hourglass-outline' : 'add'} size={28} color={palette.accent2} />
+            </Pressable>
+          ) : null}
         </View>
-        <ActionButton
-          isDark={isDark}
-          variant="secondary"
-          label={uploadPhotoMutation.isPending ? 'Uploading...' : 'Upload photos'}
-          onPress={() => uploadPhotoMutation.mutate()}
-          disabled={uploadPhotoMutation.isPending}
-        />
       </Card>
 
+      {/* Core details */}
       <Card isDark={isDark}>
-        <Text style={[styles.title, { color: palette.text }]}>Core details</Text>
-        <TextInput
-          style={[styles.input, inputStyle(isDark)]}
-          value={displayName}
-          onChangeText={setDisplayName}
-          placeholder="Display name"
-          placeholderTextColor={palette.muted}
-        />
+        <SectionHeader isDark={isDark} title="Core details" />
+        <TextInput style={[styles.input, inputStyle(isDark)]} value={displayName} onChangeText={setDisplayName} placeholder="Display name" placeholderTextColor={palette.muted} />
         <View style={styles.row}>
-          <TextInput
-            style={[styles.input, inputStyle(isDark), { flex: 1 }]}
-            value={age}
-            onChangeText={setAge}
-            placeholder="Age"
-            keyboardType="number-pad"
-            placeholderTextColor={palette.muted}
-          />
-          <TextInput
-            style={[styles.input, inputStyle(isDark), { flex: 1 }]}
-            value={heightCm}
-            onChangeText={setHeightCm}
-            placeholder="Height (cm)"
-            keyboardType="number-pad"
-            placeholderTextColor={palette.muted}
-          />
+          <TextInput style={[styles.input, inputStyle(isDark), { flex: 1 }]} value={age} onChangeText={setAge} placeholder="Age" keyboardType="number-pad" placeholderTextColor={palette.muted} />
+          <TextInput style={[styles.input, inputStyle(isDark), { flex: 1 }]} value={heightCm} onChangeText={setHeightCm} placeholder="Height (cm)" keyboardType="number-pad" placeholderTextColor={palette.muted} />
         </View>
-        <SelectField
-          isDark={isDark}
-          label="Country"
-          value={country}
-          placeholder={
-            countriesQuery.isPending ? 'Loading countries...' : 'Select country'
-          }
-          onPress={() => setPickerMode('country')}
-          disabled={countriesQuery.isPending}
-        />
-        <SelectField
-          isDark={isDark}
-          label="State"
-          value={stateName}
-          placeholder={
-            statesQuery.isPending ? 'Loading states...' : 'Select state'
-          }
-          onPress={() => setPickerMode('state')}
-          disabled={!countryCode || statesQuery.isPending}
-        />
-        {countryCode === 'IN' ? (
-          <SelectField
-            isDark={isDark}
-            label="District"
-            value={district}
-            placeholder={
-              districtsQuery.isPending ? 'Loading districts...' : 'Select district'
-            }
-            onPress={() => setPickerMode('district')}
-            disabled={!stateCode || districtsQuery.isPending}
-          />
-        ) : null}
-        <SelectField
-          isDark={isDark}
-          label="City"
-          value={city}
-          placeholder={citiesQuery.isPending ? 'Loading cities...' : 'Select city'}
-          onPress={() => setPickerMode('city')}
-          disabled={!stateCode || citiesQuery.isPending}
-        />
-        {countryCode === 'IN' ? (
-          <>
-            <TextInput
-              style={[styles.input, inputStyle(isDark)]}
-              value={pincode}
-              onChangeText={(value) => setPincode(value.replace(/\D/g, '').slice(0, 6))}
-              placeholder="Pincode (optional but recommended)"
-              keyboardType="number-pad"
-              placeholderTextColor={palette.muted}
-            />
-            <ActionButton
-              isDark={isDark}
-              variant="ghost"
-              label={
-                pincodeLookupMutation.isPending ? 'Checking pincode...' : 'Use pincode'
-              }
-              onPress={() => pincodeLookupMutation.mutate()}
-              disabled={pincodeLookupMutation.isPending}
-            />
-          </>
-        ) : null}
+        <Text style={[styles.label, { color: palette.muted }]}>Gender</Text>
         <View style={styles.row}>
-          {GENDER_OPTIONS.map((option) => (
-            <Pressable
-              key={option}
-              onPress={() => setGender(option)}
-              style={[
-                styles.modePill,
-                {
-                  borderColor: palette.line,
-                  backgroundColor:
-                    option === gender
-                      ? isDark
-                        ? '#203A2E'
-                        : '#EEF5EA'
-                      : palette.surface,
-                },
-              ]}
-            >
-              <Text
-                style={{
-                  color: option === gender ? palette.accent2 : palette.text,
-                  fontWeight: '800',
-                  fontSize: 12,
-                }}
-              >
-                {option}
-              </Text>
+          {GENDER_OPTIONS.map((g) => (
+            <Pressable key={g} onPress={() => { haptic.selection(); setGender(g); }}
+              style={[styles.pill, { borderColor: gender === g ? palette.accent2 : palette.line, backgroundColor: gender === g ? (isDark ? '#203A2E' : '#EEF5EA') : palette.surface }]}>
+              <Text style={{ color: gender === g ? palette.accent2 : palette.text, fontSize: 12, fontWeight: '800' }}>{formatGenderLabel(g)}</Text>
             </Pressable>
           ))}
         </View>
         <Text style={[styles.label, { color: palette.muted }]}>Looking for</Text>
         <View style={styles.row}>
-          {GENDER_OPTIONS.map((option) => (
-            <Pressable
-              key={`lf-${option}`}
-              onPress={() => toggleLookingFor(option)}
-              style={[
-                styles.modePill,
-                {
-                  borderColor: palette.line,
-                  backgroundColor: lookingFor.includes(option)
-                    ? isDark
-                      ? '#203A2E'
-                      : '#EEF5EA'
-                    : palette.surface,
-                },
-              ]}
-            >
-              <Text
-                style={{
-                  color: lookingFor.includes(option) ? palette.accent2 : palette.text,
-                  fontWeight: '800',
-                  fontSize: 12,
-                }}
-              >
-                {option}
-              </Text>
+          {GENDER_OPTIONS.map((g) => (
+            <Pressable key={`lf-${g}`} onPress={() => { haptic.selection(); toggleLookingFor(g); }}
+              style={[styles.pill, { borderColor: lookingFor.includes(g) ? palette.accent2 : palette.line, backgroundColor: lookingFor.includes(g) ? (isDark ? '#203A2E' : '#EEF5EA') : palette.surface }]}>
+              <Text style={{ color: lookingFor.includes(g) ? palette.accent2 : palette.text, fontSize: 12, fontWeight: '800' }}>{formatGenderLabel(g)}</Text>
             </Pressable>
           ))}
         </View>
       </Card>
 
+      {/* Location */}
       <Card isDark={isDark}>
-        <Text style={[styles.title, { color: palette.text }]}>Preferences</Text>
-        <View style={styles.row}>
-          <TextInput
-            style={[styles.input, inputStyle(isDark), { flex: 1 }]}
-            value={preferredAgeMin}
-            onChangeText={setPreferredAgeMin}
-            placeholder="Preferred age min"
-            keyboardType="number-pad"
-            placeholderTextColor={palette.muted}
-          />
-          <TextInput
-            style={[styles.input, inputStyle(isDark), { flex: 1 }]}
-            value={preferredAgeMax}
-            onChangeText={setPreferredAgeMax}
-            placeholder="Preferred age max"
-            keyboardType="number-pad"
-            placeholderTextColor={palette.muted}
-          />
-        </View>
-        <TextInput
-          style={[styles.input, inputStyle(isDark)]}
-          value={preferredCities}
-          onChangeText={setPreferredCities}
-          placeholder="Preferred cities (comma separated)"
-          placeholderTextColor={palette.muted}
-        />
-        <TextInput
-          style={[styles.input, inputStyle(isDark)]}
-          value={maxDistanceKm}
-          onChangeText={setMaxDistanceKm}
-          placeholder="Max distance in km"
-          keyboardType="number-pad"
-          placeholderTextColor={palette.muted}
-        />
-        <Text style={[styles.label, { color: palette.muted }]}>
-          Dealbreakers and fallback
-        </Text>
-        <View style={styles.row}>
-          <Pressable
-            onPress={() => setAgeDealbreaker((value) => !value)}
-            style={[
-              styles.modePill,
-              {
-                borderColor: palette.line,
-                backgroundColor: ageDealbreaker
-                  ? isDark
-                    ? '#203A2E'
-                    : '#EEF5EA'
-                  : palette.surface,
-              },
-            ]}
-          >
-            <Text style={{ color: ageDealbreaker ? palette.accent2 : palette.text, fontWeight: '800', fontSize: 12 }}>
-              Age dealbreaker
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setDistanceDealbreaker((value) => !value)}
-            style={[
-              styles.modePill,
-              {
-                borderColor: palette.line,
-                backgroundColor: distanceDealbreaker
-                  ? isDark
-                    ? '#203A2E'
-                    : '#EEF5EA'
-                  : palette.surface,
-              },
-            ]}
-          >
-            <Text style={{ color: distanceDealbreaker ? palette.accent2 : palette.text, fontWeight: '800', fontSize: 12 }}>
-              Distance dealbreaker
-            </Text>
-          </Pressable>
-        </View>
-        <View style={styles.row}>
-          <Pressable
-            onPress={() => setShowPeopleOutsidePreferences(true)}
-            style={[
-              styles.modePill,
-              {
-                borderColor: palette.line,
-                backgroundColor: showPeopleOutsidePreferences
-                  ? isDark
-                    ? '#203A2E'
-                    : '#EEF5EA'
-                  : palette.surface,
-              },
-            ]}
-          >
-            <Text style={{ color: showPeopleOutsidePreferences ? palette.accent2 : palette.text, fontWeight: '800', fontSize: 12 }}>
-              Show others if pool is low
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setShowPeopleOutsidePreferences(false)}
-            style={[
-              styles.modePill,
-              {
-                borderColor: palette.line,
-                backgroundColor: !showPeopleOutsidePreferences
-                  ? isDark
-                    ? '#203A2E'
-                    : '#EEF5EA'
-                  : palette.surface,
-              },
-            ]}
-          >
-            <Text style={{ color: !showPeopleOutsidePreferences ? palette.accent2 : palette.text, fontWeight: '800', fontSize: 12 }}>
-              Stay strict
-            </Text>
-          </Pressable>
-        </View>
-        <TextInput
-          style={[styles.input, inputStyle(isDark)]}
-          value={intents}
-          onChangeText={setIntents}
-          placeholder="Intent tags (comma separated)"
-          placeholderTextColor={palette.muted}
-        />
-        <TextInput
-          style={[styles.input, inputStyle(isDark)]}
-          value={interests}
-          onChangeText={setInterests}
-          placeholder="Interest tags (comma separated)"
-          placeholderTextColor={palette.muted}
-        />
-      </Card>
-
-      <Card isDark={isDark}>
-        <Text style={[styles.title, { color: palette.text }]}>About you</Text>
-        <TextInput
-          style={[styles.input, inputStyle(isDark)]}
-          value={jobTitle}
-          onChangeText={setJobTitle}
-          placeholder="Job title"
-          placeholderTextColor={palette.muted}
-        />
-        <TextInput
-          style={[styles.input, inputStyle(isDark)]}
-          value={company}
-          onChangeText={setCompany}
-          placeholder="Company"
-          placeholderTextColor={palette.muted}
-        />
-        <TextInput
-          style={[styles.input, inputStyle(isDark)]}
-          value={education}
-          onChangeText={setEducation}
-          placeholder="Education"
-          placeholderTextColor={palette.muted}
-        />
-        <TextInput
-          style={[styles.input, inputStyle(isDark)]}
-          value={languages}
-          onChangeText={setLanguages}
-          placeholder="Languages (comma separated)"
-          placeholderTextColor={palette.muted}
-        />
-        <TextInput
-          style={[styles.input, inputStyle(isDark)]}
-          value={lifestyleTags}
-          onChangeText={setLifestyleTags}
-          placeholder="Lifestyle tags (comma separated)"
-          placeholderTextColor={palette.muted}
-        />
-        <TextInput
-          style={[styles.input, inputStyle(isDark)]}
-          value={values}
-          onChangeText={setValues}
-          placeholder="Values (comma separated)"
-          placeholderTextColor={palette.muted}
-        />
-        <TextInput
-          style={[styles.input, inputStyle(isDark)]}
-          value={personalityTags}
-          onChangeText={setPersonalityTags}
-          placeholder="Personality tags (comma separated)"
-          placeholderTextColor={palette.muted}
-        />
-        <TextInput
-          style={[styles.input, inputStyle(isDark), styles.bio]}
-          value={openingMovesText}
-          onChangeText={setOpeningMovesText}
-          placeholder="Opening moves (one per line, up to 3)"
-          multiline
-          placeholderTextColor={palette.muted}
-        />
-        <TextInput
-          style={[styles.input, inputStyle(isDark), styles.bio]}
-          value={prompts}
-          onChangeText={setPrompts}
-          placeholder="Prompts (one per line)"
-          multiline
-          placeholderTextColor={palette.muted}
-        />
-        <TextInput
-          style={[styles.input, inputStyle(isDark), styles.bio]}
-          value={bio}
-          onChangeText={setBio}
-          placeholder="Bio"
-          multiline
-          placeholderTextColor={palette.muted}
-        />
-      </Card>
-
-      <Card isDark={isDark} soft>
-        <Text style={[styles.title, { color: palette.text }]}>
-          Location and cross paths
-        </Text>
-        <Text style={[styles.meta, { color: palette.muted }]}>
-          Current coordinates:{' '}
-          {typeof locationLat === 'number' && typeof locationLng === 'number'
-            ? `${locationLat.toFixed(4)}, ${locationLng.toFixed(4)}`
-            : 'not set'}
-        </Text>
-        <ActionButton
-          isDark={isDark}
-          variant="secondary"
-          label={syncLocationMutation.isPending ? 'Syncing location...' : 'Use current location'}
-          onPress={() => syncLocationMutation.mutate()}
-          disabled={syncLocationMutation.isPending}
-        />
-        <View style={styles.row}>
-          <ActionButton
-            isDark={isDark}
-            variant={crossPathEnabled ? 'primary' : 'ghost'}
-            label="Cross Paths ON"
-            onPress={() => setCrossPathEnabled(true)}
-            compact
-          />
-          <ActionButton
-            isDark={isDark}
-            variant={!crossPathEnabled ? 'primary' : 'ghost'}
-            label="Cross Paths OFF"
-            onPress={() => setCrossPathEnabled(false)}
-            compact
-          />
-        </View>
-        <Text style={[styles.label, { color: palette.muted }]}>Travel mode</Text>
-        <View style={styles.row}>
-          <ActionButton
-            isDark={isDark}
-            variant={travelModeEnabled ? 'secondary' : 'ghost'}
-            label="Travel mode ON"
-            onPress={() => setTravelModeEnabled(true)}
-            compact
-          />
-          <ActionButton
-            isDark={isDark}
-            variant={!travelModeEnabled ? 'secondary' : 'ghost'}
-            label="Travel mode OFF"
-            onPress={() => setTravelModeEnabled(false)}
-            compact
-          />
-        </View>
-        {travelModeEnabled ? (
-          <TextInput
-            style={[styles.input, inputStyle(isDark)]}
-            value={travelModeCity}
-            onChangeText={setTravelModeCity}
-            placeholder="Travel mode city"
-            placeholderTextColor={palette.muted}
-          />
+        <SectionHeader isDark={isDark} title="Location" />
+        <SelectField isDark={isDark} label="Country" value={country} placeholder={countriesQuery.isPending ? 'Loading...' : 'Select country'} onPress={() => setPickerMode('country')} disabled={countriesQuery.isPending} />
+        <SelectField isDark={isDark} label="State" value={stateName} placeholder={statesQuery.isPending ? 'Loading...' : 'Select state'} onPress={() => setPickerMode('state')} disabled={!countryCode || statesQuery.isPending} />
+        {countryCode === 'IN' ? <SelectField isDark={isDark} label="District" value={district} placeholder={districtsQuery.isPending ? 'Loading...' : 'Select district'} onPress={() => setPickerMode('district')} disabled={!stateCode || districtsQuery.isPending} /> : null}
+        <SelectField isDark={isDark} label="City" value={city} placeholder={citiesQuery.isPending ? 'Loading...' : 'Select city'} onPress={() => setPickerMode('city')} disabled={!stateCode || citiesQuery.isPending} />
+        {countryCode === 'IN' ? (
+          <View style={styles.row}>
+            <TextInput style={[styles.input, inputStyle(isDark), { flex: 1 }]} value={pincode} onChangeText={(v) => setPincode(v.replace(/\D/g, '').slice(0, 6))} placeholder="Pincode" keyboardType="number-pad" placeholderTextColor={palette.muted} />
+            <ActionButton isDark={isDark} variant="ghost" label={pincodeMutation.isPending ? '...' : 'Lookup'} onPress={() => pincodeMutation.mutate()} compact disabled={pincodeMutation.isPending} />
+          </View>
         ) : null}
-        <TextInput
-          style={[styles.input, inputStyle(isDark)]}
-          value={crossPathRadiusKm}
-          onChangeText={setCrossPathRadiusKm}
-          keyboardType="number-pad"
-          placeholder="Cross path radius in km"
-          placeholderTextColor={palette.muted}
-        />
-        <View style={styles.row}>
-          <ActionButton
-            isDark={isDark}
-            variant={discoverable ? 'secondary' : 'ghost'}
-            label="Discoverable"
-            onPress={() => setDiscoverable(true)}
-            compact
-          />
-          <ActionButton
-            isDark={isDark}
-            variant={!discoverable ? 'secondary' : 'ghost'}
-            label="Hidden"
-            onPress={() => setDiscoverable(false)}
-            compact
-          />
-        </View>
+        <ActionButton isDark={isDark} variant="secondary" label={syncLocationMutation.isPending ? 'Syncing...' : 'Use current location'} onPress={() => syncLocationMutation.mutate()} disabled={syncLocationMutation.isPending} icon="location-outline" />
       </Card>
 
-      <Card isDark={isDark} soft>
-        <Text style={[styles.title, { color: palette.text }]}>Theme mode</Text>
+      {/* Preferences */}
+      <Card isDark={isDark}>
+        <SectionHeader isDark={isDark} title="Preferences" />
         <View style={styles.row}>
-          {(['system', 'light', 'dark'] as const).map((mode) => (
-            <Pressable
-              key={mode}
-              onPress={() => setThemeMode(mode)}
-              style={[
-                styles.modePill,
-                {
-                  borderColor: palette.line,
-                  backgroundColor:
-                    mode === themeMode
-                      ? isDark
-                        ? '#203A2E'
-                        : '#EEF5EA'
-                      : palette.surface,
-                },
-              ]}
-            >
-              <Text
-                style={{
-                  color: mode === themeMode ? palette.accent2 : palette.text,
-                  fontWeight: '800',
-                }}
-              >
-                {mode}
-              </Text>
+          <TextInput style={[styles.input, inputStyle(isDark), { flex: 1 }]} value={preferredAgeMin} onChangeText={setPreferredAgeMin} placeholder="Age min" keyboardType="number-pad" placeholderTextColor={palette.muted} />
+          <TextInput style={[styles.input, inputStyle(isDark), { flex: 1 }]} value={preferredAgeMax} onChangeText={setPreferredAgeMax} placeholder="Age max" keyboardType="number-pad" placeholderTextColor={palette.muted} />
+          <TextInput style={[styles.input, inputStyle(isDark), { flex: 1 }]} value={maxDistanceKm} onChangeText={setMaxDistanceKm} placeholder="km" keyboardType="number-pad" placeholderTextColor={palette.muted} />
+        </View>
+        <View style={styles.row}>
+          {[
+            { label: 'Age dealbreaker', value: ageDealbreaker, set: setAgeDealbreaker },
+            { label: 'Distance dealbreaker', value: distanceDealbreaker, set: setDistanceDealbreaker },
+          ].map(({ label, value, set }) => (
+            <Pressable key={label} onPress={() => { haptic.selection(); set((v) => !v); }}
+              style={[styles.pill, { borderColor: value ? palette.accent2 : palette.line, backgroundColor: value ? (isDark ? '#203A2E' : '#EEF5EA') : palette.surface }]}>
+              <Text style={{ color: value ? palette.accent2 : palette.text, fontSize: 12, fontWeight: '800' }}>{label}</Text>
             </Pressable>
           ))}
         </View>
+        <View style={styles.row}>
+          <Pressable onPress={() => { haptic.selection(); setShowPeopleOutsidePreferences(true); }}
+            style={[styles.pill, { flex: 1, borderColor: showPeopleOutsidePreferences ? palette.accent2 : palette.line, backgroundColor: showPeopleOutsidePreferences ? (isDark ? '#203A2E' : '#EEF5EA') : palette.surface }]}>
+            <Text style={{ color: showPeopleOutsidePreferences ? palette.accent2 : palette.text, fontSize: 12, fontWeight: '800' }}>Broaden if pool low</Text>
+          </Pressable>
+          <Pressable onPress={() => { haptic.selection(); setShowPeopleOutsidePreferences(false); }}
+            style={[styles.pill, { flex: 1, borderColor: !showPeopleOutsidePreferences ? palette.accent2 : palette.line, backgroundColor: !showPeopleOutsidePreferences ? (isDark ? '#203A2E' : '#EEF5EA') : palette.surface }]}>
+            <Text style={{ color: !showPeopleOutsidePreferences ? palette.accent2 : palette.text, fontSize: 12, fontWeight: '800' }}>Stay strict</Text>
+          </Pressable>
+        </View>
+        <View style={styles.row}>
+          <Pressable onPress={() => { haptic.selection(); setTravelModeEnabled((v) => !v); }}
+            style={[styles.pill, { borderColor: travelModeEnabled ? palette.accent2 : palette.line, backgroundColor: travelModeEnabled ? (isDark ? '#203A2E' : '#EEF5EA') : palette.surface }]}>
+            <Text style={{ color: travelModeEnabled ? palette.accent2 : palette.text, fontSize: 12, fontWeight: '800' }}>Travel mode</Text>
+          </Pressable>
+        </View>
+        {travelModeEnabled ? <TextInput style={[styles.input, inputStyle(isDark)]} value={travelModeCity} onChangeText={setTravelModeCity} placeholder="Travel city" placeholderTextColor={palette.muted} /> : null}
       </Card>
 
-      <OptionPickerModal
-        isDark={isDark}
-        visible={pickerMode === 'country'}
-        title="Select country"
-        options={countryOptions}
-        selectedValue={countryCode}
-        onClose={() => setPickerMode(null)}
-        onSelect={handleCountrySelect}
-        searchPlaceholder="Search country"
-      />
-      <OptionPickerModal
-        isDark={isDark}
-        visible={pickerMode === 'state'}
-        title="Select state"
-        options={stateOptions}
-        selectedValue={stateCode}
-        onClose={() => setPickerMode(null)}
-        onSelect={handleStateSelect}
-        searchPlaceholder="Search state"
-      />
-      <OptionPickerModal
-        isDark={isDark}
-        visible={pickerMode === 'district'}
-        title="Select district"
-        options={districtOptions}
-        selectedValue={districtOptions.find((item) => item.label === district)?.value}
-        onClose={() => setPickerMode(null)}
-        onSelect={handleDistrictSelect}
-        searchPlaceholder="Search district"
-      />
-      <OptionPickerModal
-        isDark={isDark}
-        visible={pickerMode === 'city'}
-        title="Select city"
-        options={cityOptions}
-        selectedValue={cityOptions.find((item) => item.label === city)?.value}
-        onClose={() => setPickerMode(null)}
-        onSelect={handleCitySelect}
-        searchPlaceholder="Search city"
-      />
+      {/* Intents */}
+      <Card isDark={isDark}>
+        <SectionHeader isDark={isDark} title="Relationship goals" subtitle="What are you looking for?" />
+        <TagChipSelector isDark={isDark} options={INTENT_OPTIONS} selected={intents} onToggle={(v) => setIntents((p) => p.includes(v) ? p.filter((x) => x !== v) : [...p, v])} />
+      </Card>
 
-      <ActionButton
-        isDark={isDark}
-        label={saveMutation.isPending ? 'Saving...' : 'Save profile'}
-        onPress={() => saveMutation.mutate()}
-        disabled={saveMutation.isPending}
-      />
-      <ActionButton
-        isDark={isDark}
-        variant="danger"
-        label={deleteMutation.isPending ? 'Deleting...' : 'Delete profile data'}
-        onPress={() =>
-          Alert.alert('Delete profile', 'This will remove your profile details. Continue?', [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Delete', style: 'destructive', onPress: () => deleteMutation.mutate() },
-          ])
-        }
-        disabled={deleteMutation.isPending}
-      />
-      <ActionButton isDark={isDark} variant="danger" label="Logout" onPress={logout} />
+      {/* Interests */}
+      <Card isDark={isDark}>
+        <SectionHeader isDark={isDark} title="Interests" subtitle="Pick at least 3" />
+        <TagChipSelector isDark={isDark} options={INTEREST_OPTIONS} selected={interests} onToggle={(v) => setInterests((p) => p.includes(v) ? p.filter((x) => x !== v) : [...p, v])} maxSelect={10} />
+      </Card>
+
+      {/* About you */}
+      <Card isDark={isDark}>
+        <SectionHeader isDark={isDark} title="About you" />
+        <TextInput style={[styles.input, inputStyle(isDark)]} value={jobTitle} onChangeText={setJobTitle} placeholder="Job title" placeholderTextColor={palette.muted} />
+        <TextInput style={[styles.input, inputStyle(isDark)]} value={company} onChangeText={setCompany} placeholder="Company" placeholderTextColor={palette.muted} />
+        <TextInput style={[styles.input, inputStyle(isDark)]} value={education} onChangeText={setEducation} placeholder="Education" placeholderTextColor={palette.muted} />
+        <TextInput style={[styles.input, inputStyle(isDark)]} value={languages} onChangeText={setLanguages} placeholder="Languages (comma separated)" placeholderTextColor={palette.muted} />
+        <TextInput style={[styles.input, inputStyle(isDark), { minHeight: 80 }]} value={bio} onChangeText={setBio} placeholder="Bio" placeholderTextColor={palette.muted} multiline />
+      </Card>
+
+      {/* Lifestyle */}
+      <Card isDark={isDark}>
+        <SectionHeader isDark={isDark} title="Lifestyle" />
+        <TagChipSelector isDark={isDark} options={LIFESTYLE_OPTIONS} selected={lifestyleTags} onToggle={(v) => setLifestyleTags((p) => p.includes(v) ? p.filter((x) => x !== v) : [...p, v])} />
+      </Card>
+
+      {/* Values */}
+      <Card isDark={isDark}>
+        <SectionHeader isDark={isDark} title="Values" />
+        <TagChipSelector isDark={isDark} options={VALUE_OPTIONS} selected={values} onToggle={(v) => setValues((p) => p.includes(v) ? p.filter((x) => x !== v) : [...p, v])} />
+      </Card>
+
+      {/* Personality */}
+      <Card isDark={isDark}>
+        <SectionHeader isDark={isDark} title="Personality" />
+        <TagChipSelector isDark={isDark} options={PERSONALITY_OPTIONS} selected={personalityTags} onToggle={(v) => setPersonalityTags((p) => p.includes(v) ? p.filter((x) => x !== v) : [...p, v])} />
+      </Card>
+
+      {/* Prompts & opening moves */}
+      <Card isDark={isDark}>
+        <SectionHeader isDark={isDark} title="Prompts & openers" subtitle="One per line, up to 3" />
+        <TextInput style={[styles.input, inputStyle(isDark), { minHeight: 80 }]} value={prompts} onChangeText={setPrompts} placeholder="My ideal Sunday is..." placeholderTextColor={palette.muted} multiline />
+        <TextInput style={[styles.input, inputStyle(isDark), { minHeight: 60 }]} value={openingMovesText} onChangeText={setOpeningMovesText} placeholder="Opening move (one per line)" placeholderTextColor={palette.muted} multiline />
+      </Card>
+
+      {/* Discovery settings */}
+      <Card isDark={isDark}>
+        <SectionHeader isDark={isDark} title="Discovery settings" />
+        <View style={styles.row}>
+          <Pressable onPress={() => { haptic.selection(); setDiscoverable((v) => !v); }}
+            style={[styles.pill, { borderColor: discoverable ? palette.accent2 : palette.line, backgroundColor: discoverable ? (isDark ? '#203A2E' : '#EEF5EA') : palette.surface }]}>
+            <Text style={{ color: discoverable ? palette.accent2 : palette.text, fontSize: 12, fontWeight: '800' }}>Discoverable</Text>
+          </Pressable>
+          <Pressable onPress={() => { haptic.selection(); setCrossPathEnabled((v) => !v); }}
+            style={[styles.pill, { borderColor: crossPathEnabled ? palette.accent2 : palette.line, backgroundColor: crossPathEnabled ? (isDark ? '#203A2E' : '#EEF5EA') : palette.surface }]}>
+            <Text style={{ color: crossPathEnabled ? palette.accent2 : palette.text, fontSize: 12, fontWeight: '800' }}>Cross Paths</Text>
+          </Pressable>
+        </View>
+        {crossPathEnabled ? (
+          <TextInput style={[styles.input, inputStyle(isDark)]} value={crossPathRadiusKm} onChangeText={setCrossPathRadiusKm} placeholder="Cross Paths radius (km)" keyboardType="number-pad" placeholderTextColor={palette.muted} />
+        ) : null}
+      </Card>
+
+      {/* Save button (bottom) */}
+      <ActionButton isDark={isDark} label={saveMutation.isPending ? 'Saving...' : 'Save profile'} onPress={() => saveMutation.mutate()} disabled={saveMutation.isPending} icon="checkmark-outline" />
+
+      {/* Danger zone */}
+      <Card isDark={isDark} soft>
+        <SectionHeader isDark={isDark} title="Danger zone" />
+        <ActionButton isDark={isDark} variant="danger" label="Delete profile data" onPress={() => setDeleteConfirmVisible(true)} icon="trash-outline" />
+      </Card>
+
+      {/* Pickers */}
+      <OptionPickerModal isDark={isDark} visible={pickerMode === 'country'} title="Select country" options={countryOptions} selectedValue={countryCode} onClose={() => setPickerMode(null)} onSelect={handleCountrySelect} searchPlaceholder="Search countries" />
+      <OptionPickerModal isDark={isDark} visible={pickerMode === 'state'} title="Select state" options={stateOptions} selectedValue={stateCode} onClose={() => setPickerMode(null)} onSelect={handleStateSelect} searchPlaceholder="Search states" />
+      <OptionPickerModal isDark={isDark} visible={pickerMode === 'district'} title="Select district" options={districtOptions} selectedValue={district} onClose={() => setPickerMode(null)} onSelect={handleDistrictSelect} searchPlaceholder="Search districts" />
+      <OptionPickerModal isDark={isDark} visible={pickerMode === 'city'} title="Select city" options={cityOptions} selectedValue={city} onClose={() => setPickerMode(null)} onSelect={handleCitySelect} searchPlaceholder="Search cities" />
+
+      <ConfirmSheet isDark={isDark} visible={deleteConfirmVisible} title="Delete profile data?" message="This removes your profile. Your account remains. You can recreate it anytime." confirmLabel="Delete" onConfirm={() => deleteMutation.mutate()} onCancel={() => setDeleteConfirmVisible(false)} danger />
     </AppShell>
   );
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 18, fontWeight: '800' },
-  meta: { fontSize: 14, fontWeight: '600' },
+  row: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  pill: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
   label: { fontSize: 13, fontWeight: '700' },
-  row: { flexDirection: 'row', gap: 8 },
-  input: {
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  bio: { minHeight: 80, textAlignVertical: 'top' },
-  modePill: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
+  meta: { fontSize: 14, fontWeight: '600' },
+  input: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 11, fontSize: 15, fontWeight: '600', minHeight: 48 },
   photoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   photoWrap: { position: 'relative' },
-  photo: { width: 74, height: 74, borderRadius: 10, backgroundColor: '#E5EDF4' },
-  photoRemove: {
-    position: 'absolute',
-    right: -5,
-    top: -5,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: '#FF6B6B',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  photoRemoveText: { color: '#FFFFFF', fontSize: 12, fontWeight: '900' },
+  photo: { width: 88, height: 88, borderRadius: 14 },
+  photoRemove: { position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.65)', alignItems: 'center', justifyContent: 'center' },
+  photoAdd: { width: 88, height: 88, borderRadius: 14, borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
 });
